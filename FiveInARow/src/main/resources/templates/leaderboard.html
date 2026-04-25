@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>五子棋排行榜</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+            font-size: 36px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .back-btn {
+            display: inline-block;
+            margin-bottom: 20px;
+            padding: 10px 20px;
+            background: white;
+            color: #667eea;
+            text-decoration: none;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+
+        .back-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .leaderboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 20px;
+        }
+
+        .leaderboard-card {
+            background: white;
+            border-radius: 20px;
+            padding: 25px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .card-header h2 {
+            font-size: 22px;
+            color: #333;
+            flex: 1;
+        }
+
+        .emoji {
+            font-size: 28px;
+        }
+
+        .rank-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .rank-table th {
+            background: #f8f9fa;
+            color: #666;
+            font-weight: 600;
+            padding: 12px;
+            text-align: left;
+            border-radius: 8px;
+        }
+
+        .rank-table td {
+            padding: 12px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .rank-table tr:hover {
+            background: #f8f9fa;
+        }
+
+        .rank-number {
+            font-weight: 700;
+            color: #667eea;
+            width: 60px;
+            text-align: center;
+        }
+
+        .rank-1 {
+            color: #ffd700;
+            font-size: 20px;
+        }
+
+        .rank-2 {
+            color: #c0c0c0;
+            font-size: 18px;
+        }
+
+        .rank-3 {
+            color: #cd7f32;
+            font-size: 16px;
+        }
+
+        .player-name {
+            font-weight: 600;
+            color: #333;
+        }
+
+        .stat-value {
+            font-weight: 600;
+            color: #667eea;
+        }
+
+        .win-rate {
+            color: #2ecc71;
+        }
+
+        .win-rate.high {
+            color: #27ae60;
+            font-weight: 700;
+        }
+
+        .win-rate.medium {
+            color: #f39c12;
+        }
+
+        .win-rate.low {
+            color: #e74c3c;
+        }
+
+        .empty-message {
+            text-align: center;
+            color: #999;
+            padding: 40px;
+        }
+
+        @media (max-width: 768px) {
+            .leaderboard-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .rank-table {
+                font-size: 14px;
+            }
+            
+            .rank-table th,
+            .rank-table td {
+                padding: 8px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a href="/" class="back-btn">← 返回主页</a>
+        
+        <h1>🏆 五子棋排行榜</h1>
+        
+        <div class="leaderboard-grid">
+            <!-- 积分排行榜 -->
+            <div class="leaderboard-card">
+                <div class="card-header">
+                    <span class="emoji">🥇</span>
+                    <h2>积分排行榜</h2>
+                </div>
+                <table class="rank-table">
+                    <thead>
+                        <tr>
+                            <th>排名</th>
+                            <th>玩家</th>
+                            <th>积分</th>
+                            <th>胜率</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="user, stat : ${usersByRating}">
+                            <td class="rank-number"
+                                th:class="${stat.index + 1 == 1 ? 'rank-1' : stat.index + 1 == 2 ? 'rank-2' : stat.index + 1 == 3 ? 'rank-3' : ''}"
+                                th:text="${user.userRank != 0 ? user.userRank : stat.index + 1}">
+                            </td>
+                            <td class="player-name" th:text="${user.username}"></td>
+                            <td class="stat-value" th:text="${user.rating}"></td>
+                            <td class="win-rate" 
+                                th:class="${user.winRate >= 60 ? 'win-rate high' : user.winRate >= 40 ? 'win-rate medium' : 'win-rate low'}"
+                                th:text="${#numbers.formatDecimal(user.winRate, 1, 2)} + '%'">
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(usersByRating)}">
+                            <td colspan="4" class="empty-message">暂无数据</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- 胜率排行榜 -->
+            <div class="leaderboard-card">
+                <div class="card-header">
+                    <span class="emoji">📊</span>
+                    <h2>胜率排行榜</h2>
+                </div>
+                <table class="rank-table">
+                    <thead>
+                        <tr>
+                            <th>排名</th>
+                            <th>玩家</th>
+                            <th>胜率</th>
+                            <th>场次</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="user : ${usersByWinRate}">
+                            <td class="rank-number" th:text="${user.userRank != 0 ? user.userRank : stat.count}"></td>
+                            <td class="player-name" th:text="${user.username}"></td>
+                            <td class="win-rate" 
+                                th:class="${user.winRate >= 60 ? 'win-rate high' : user.winRate >= 40 ? 'win-rate medium' : 'win-rate low'}"
+                                th:text="${#numbers.formatDecimal(user.winRate, 1, 2)} + '%'">
+                            </td>
+                            <td class="stat-value" th:text="${user.totalGames}"></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(usersByWinRate)}">
+                            <td colspan="4" class="empty-message">暂无数据</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- 胜场排行榜 -->
+            <div class="leaderboard-card">
+                <div class="card-header">
+                    <span class="emoji">🏅</span>
+                    <h2>胜场排行榜</h2>
+                </div>
+                <table class="rank-table">
+                    <thead>
+                        <tr>
+                            <th>排名</th>
+                            <th>玩家</th>
+                            <th>胜场</th>
+                            <th>负场</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="user : ${usersByWins}">
+                            <td class="rank-number" th:text="${user.userRank != 0 ? user.userRank : stat.count}"></td>
+                            <td class="player-name" th:text="${user.username}"></td>
+                            <td class="stat-value" th:text="${user.wins}"></td>
+                            <td class="stat-value" th:text="${user.losses}"></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(usersByWins)}">
+                            <td colspan="4" class="empty-message">暂无数据</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

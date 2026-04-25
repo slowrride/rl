@@ -1,0 +1,49 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: fiveinarow-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root123456
+      MYSQL_DATABASE: fiveinarow
+      MYSQL_USER: fiveinarow
+      MYSQL_PASSWORD: fiveinarow123
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    networks:
+      - fiveinarow-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    container_name: fiveinarow-app
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/fiveinarow?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: fiveinarow
+      SPRING_DATASOURCE_PASSWORD: fiveinarow123
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - fiveinarow-network
+    volumes:
+      - ./logs:/app/logs
+
+volumes:
+  mysql-data:
+    driver: local
+
+networks:
+  fiveinarow-network:
+    driver: bridge

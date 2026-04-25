@@ -1,0 +1,32 @@
+.DS_Store
+.idea/
+.git-backups/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Java / Maven
+target/
+build/
+out/
+.m2repo/
+
+# Logs
+logs/
+*.log
+
+# Training artifacts
+models/
+models_ppo/
+models_dqn/
+models_plot_smoke/
+training_compare/
+
+# Local env files
+.env
+.env.local
+.env.*.local

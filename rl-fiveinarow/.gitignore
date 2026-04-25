@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Models (too large for git)
+models/*.pth
+models/*.json
+models/*.txt
+models/*/
+
+# Keep the .gitkeep
+!models/.gitkeep
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.venv/
+venv/
+
+# Logs
+*.log
+
+# Temporary test files
+1.py
