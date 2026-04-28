@@ -81,8 +81,8 @@ public class GameRoom {
         // 先设置 AI 名字，避免构造器中 hostPlayer=null 导致 playerColors 出现 null key
         String ai1DisplayName = ai1Name != null ? ai1Name : ai1Type.toUpperCase() + " AI";
         String ai2DisplayName = ai2Name != null ? ai2Name : ai2Type.toUpperCase() + " AI";
-        String hostName = "AI:" + ai1DisplayName;
-        String guestName = "AI:" + ai2DisplayName;
+        String hostName = buildAiVsAiPlayerId(ai1DisplayName, "BLACK");
+        String guestName = buildAiVsAiPlayerId(ai2DisplayName, "WHITE");
 
         GameRoom room = new GameRoom(roomId, roomName, hostName);
         room.aiMode = true;
@@ -101,6 +101,10 @@ public class GameRoom {
         room.gameStatus = "PLAYING";
         room.currentPlayer = hostName;
         return room;
+    }
+
+    private static String buildAiVsAiPlayerId(String displayName, String side) {
+        return "AI:" + displayName + "::" + side;
     }
 
     public boolean joinRoom(String playerName) {

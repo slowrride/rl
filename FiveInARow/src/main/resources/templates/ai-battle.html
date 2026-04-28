@@ -761,8 +761,8 @@
             const p1Name = room.hostPlayer || '-';
             const p2Name = room.guestPlayer || '-';
 
-            document.getElementById('player1Name').textContent = p1Name.replace('AI:', '');
-            document.getElementById('player2Name').textContent = p2Name.replace('AI:', '');
+            document.getElementById('player1Name').textContent = getDisplayPlayerName(p1Name, room);
+            document.getElementById('player2Name').textContent = getDisplayPlayerName(p2Name, room);
 
             // 标签
             const p1Tag = document.getElementById('player1Tag');
@@ -861,10 +861,10 @@
                 renderBoard(room.board);
             }
 
-            const winnerName = winner ? winner.replace('AI:', '') : '平局';
+            const winnerName = winner ? getDisplayPlayerName(winner, room) : '平局';
             const statusEl = document.getElementById('gameStatus');
 
-            if (gameMode === 'ai-vs-ai' || winner.startsWith('AI:')) {
+            if (gameMode === 'ai-vs-ai' || (winner && winner.startsWith('AI:'))) {
                 statusEl.textContent = '🏆 ' + winnerName + ' 获胜!';
             } else {
                 statusEl.textContent = winner === currentUsername ? '🎉 恭喜你赢了!' : '😔 你输了';
@@ -889,6 +889,27 @@
             document.getElementById('gameStatus').textContent = 'AI 落子失败，请重试或换一个 AI';
         }
 
+        function stripAiPrefix(playerName) {
+            return playerName && playerName.startsWith('AI:') ? playerName.slice(3) : (playerName || '');
+        }
+
+        function getDisplayPlayerName(playerName, room) {
+            if (!playerName) return '';
+            if (!room || !playerName.startsWith('AI:')) {
+                return stripAiPrefix(playerName);
+            }
+            if (playerName === room.hostPlayer) {
+                return room.aiVsAi ? (room.ai1DisplayName || stripAiPrefix(playerName)) : stripAiPrefix(playerName);
+            }
+            if (playerName === room.guestPlayer) {
+                if (room.aiVsAi) {
+                    return room.ai2DisplayName || stripAiPrefix(playerName);
+                }
+                return room.aiDisplayName || stripAiPrefix(playerName);
+            }
+            return stripAiPrefix(playerName);
+        }
+
         function updateActivePlayer(current, room) {
             const player1El = document.getElementById('player1');
             const player2El = document.getElementById('player2');
@@ -896,15 +917,11 @@
             player1El.classList.remove('active', 'thinking');
             player2El.classList.remove('active', 'thinking');
 
-            const hostPlayer = document.getElementById('player1Name').textContent;
-            const guestPlayer = document.getElementById('player2Name').textContent;
-
             if (current) {
-                const currentName = current.replace('AI:', '');
-                if (currentName === hostPlayer) {
+                if (room && current === room.hostPlayer) {
                     player1El.classList.add('active');
                     if (current.startsWith('AI:')) player1El.classList.add('thinking');
-                } else if (currentName === guestPlayer) {
+                } else if (room && current === room.guestPlayer) {
                     player2El.classList.add('active');
                     if (current.startsWith('AI:')) player2El.classList.add('thinking');
                 }
