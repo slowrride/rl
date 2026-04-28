@@ -21,6 +21,7 @@ import os
 from collections import namedtuple
 
 from .base_agent import BaseAgent
+from .tactical_guard import TacticalGuard
 import sys
 sys.path.append('..')
 from config import TrainConfig, BOARD_SIZE, MODEL_DIR
@@ -262,6 +263,8 @@ class DuelingDQNAgent(BaseAgent):
         else:
             from .dqn_agent import ReplayBuffer
             self.memory = ReplayBuffer(memory_size)
+        self.tactical_guard = TacticalGuard(board_size)
+        self.eval_candidate_top_k = min(20, board_size * board_size)
 
         # N-step缓冲区
         self.nstep_buffer = NStepBuffer(n_step, gamma)
@@ -280,6 +283,11 @@ class DuelingDQNAgent(BaseAgent):
         if not legal_actions:
             raise ValueError("No legal actions available")
 
+        if not training:
+            guarded_action = self.tactical_guard.select_action(state, legal_actions)
+            if guarded_action is not None:
+                return guarded_action
+
         if training and random.random() < self.epsilon:
             return random.choice(legal_actions)
 
@@ -292,6 +300,15 @@ class DuelingDQNAgent(BaseAgent):
                 mask[action] = 0
 
             masked_q = q_values + mask
+            if not training:
+                candidate_actions = sorted(
+                    legal_actions,
+                    key=lambda action: masked_q[action].item(),
+                    reverse=True,
+                )[:self.eval_candidate_top_k]
+                guided_action = self.tactical_guard.guided_action(state, candidate_actions)
+                if guided_action is not None:
+                    return guided_action
             return masked_q.argmax().item()
 
     def store_transition(self, state: np.ndarray, action: int, reward: float,

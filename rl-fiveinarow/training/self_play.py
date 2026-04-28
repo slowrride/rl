@@ -48,6 +48,17 @@ class SelfPlayEngine:
         """限制单步回报范围，避免稠密奖励造成训练震荡。"""
         return float(np.clip(reward, -10.0, 10.0))
 
+    def _count_immediate_winning_moves(self, player: Player) -> int:
+        """统计指定棋手在当前棋盘下一步即可获胜的落点数。"""
+        winning_moves = 0
+        for action in self.env.get_legal_actions():
+            row, col = self.env._action_to_pos(action)
+            self.env.board[row, col] = player.value
+            if self.env._check_win(row, col):
+                winning_moves += 1
+            self.env.board[row, col] = Player.EMPTY.value
+        return winning_moves
+
     def play_game(self, training: bool = True,
                   agent_first: bool = True) -> Tuple[int, int, Dict]:
         """
@@ -84,6 +95,7 @@ class SelfPlayEngine:
             # 一个训练样本定义为：智能体落子 -> 对手应手 -> 下一次轮到智能体
             agent_state = state.copy()
             action = self.agent.select_action(agent_state, legal_actions, training)
+            opponent_wins_before = self._count_immediate_winning_moves(opponent_player) if training else 0
 
             opponent_state, agent_reward, done, info = self.env.step(action)
             moves += 1
@@ -92,6 +104,15 @@ class SelfPlayEngine:
             next_state = opponent_state
 
             if not done:
+                opponent_wins_after = self._count_immediate_winning_moves(opponent_player) if training else 0
+                if training:
+                    if opponent_wins_before > 0 and opponent_wins_after == 0:
+                        transition_reward += 2.0
+                    elif opponent_wins_after > opponent_wins_before:
+                        transition_reward -= 3.0
+                    elif opponent_wins_after > 0:
+                        transition_reward -= 2.0
+
                 opponent_legal_actions = self.env.get_legal_actions()
                 opponent_action = self.opponent.select_action(
                     opponent_state, opponent_legal_actions, training=False
@@ -207,6 +228,8 @@ class SelfPlayEngine:
             if progress_callback and plot_interval and current_game % plot_interval == 0:
                 progress_callback(build_snapshot(current_game))
 
+        report_interval = min(100, num_games)
+
         for game in pbar:
             # 进行一局游戏
             winner, moves, _ = self.play_game(training=True, agent_first=(game % 2 == 0))
@@ -236,10 +259,10 @@ class SelfPlayEngine:
             })
 
             # 定期评估
-            if game % eval_interval == 0:
-                flush_interval(game, eval_interval)
-                win_rate = interval_stats["wins"] / eval_interval
-                avg_loss = np.mean(losses[-eval_interval:]) if losses else 0
+            if game % report_interval == 0:
+                flush_interval(game, report_interval)
+                win_rate = interval_stats["wins"] / report_interval
+                avg_loss = np.mean(losses[-report_interval:]) if losses else 0
                 print(f"\nGame {game}/{num_games} | "
                       f"Win: {interval_stats['wins']} | "
                       f"Loss: {interval_stats['losses']} | "
@@ -252,7 +275,7 @@ class SelfPlayEngine:
             if save_path and game % save_interval == 0:
                 self.agent.save(f"{save_path}_game{game}.pth")
 
-        remaining_games = num_games % eval_interval
+        remaining_games = num_games % report_interval
         if remaining_games:
             flush_interval(num_games, remaining_games)
 

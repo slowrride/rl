@@ -18,6 +18,7 @@ from typing import List, Tuple
 import os
 
 from agents.base_agent import BaseAgent
+from agents.tactical_guard import TacticalGuard
 import sys
 sys.path.append('..')
 from config import BOARD_SIZE, MODEL_DIR
@@ -126,6 +127,8 @@ class ImprovedA2CAgent(BaseAgent):
         # 初始化网络
         self.network = ImprovedA2CNet(input_channels=3, action_size=board_size * board_size)
         self.network.to(self.device)
+        self.tactical_guard = TacticalGuard(board_size)
+        self.eval_candidate_top_k = min(20, board_size * board_size)
         
         # 优化器
         self.optimizer = optim.Adam(self.network.parameters(), lr=learning_rate, eps=1e-5)
@@ -137,13 +140,36 @@ class ImprovedA2CAgent(BaseAgent):
         print(f"[ImprovedA2C] n-step: {n_step}, GAE lambda: {gae_lambda}")
     
     def select_action(self, state: np.ndarray, legal_actions: List[int], training: bool = True):
+        if not legal_actions:
+            raise ValueError("No legal actions available")
+
+        if not training:
+            guarded_action = self.tactical_guard.select_action(state, legal_actions)
+            if guarded_action is not None:
+                return guarded_action
+
         state_tensor = torch.FloatTensor(state).unsqueeze(0).to(self.device)
-        
+
         with torch.no_grad():
-            action, _, value = self.network.get_action(state_tensor, legal_actions)
-        
-        action = action.item()
-        value = value.item()
+            if training:
+                action, _, value = self.network.get_action(state_tensor, legal_actions)
+                action = action.item()
+                value = value.item()
+            else:
+                policy_logits, value = self.network(state_tensor)
+                masked_logits = torch.full_like(policy_logits, -1e9)
+                masked_logits[0, legal_actions] = policy_logits[0, legal_actions]
+                flat_logits = masked_logits.squeeze(0)
+                candidate_actions = sorted(
+                    legal_actions,
+                    key=lambda selected_action: flat_logits[selected_action].item(),
+                    reverse=True,
+                )[:self.eval_candidate_top_k]
+                guided_action = self.tactical_guard.guided_action(state, candidate_actions)
+                if guided_action is not None:
+                    return guided_action
+                action = flat_logits.argmax().item()
+                value = value.item()
         
         if training:
             self.buffer.append({

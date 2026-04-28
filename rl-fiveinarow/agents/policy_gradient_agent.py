@@ -9,6 +9,7 @@ from typing import List
 import os
 
 from .base_agent import BaseAgent
+from .tactical_guard import TacticalGuard
 from config import TrainConfig, BOARD_SIZE, MODEL_DIR
 
 
@@ -81,6 +82,8 @@ class PolicyGradientAgent(BaseAgent):
         # 网络
         self.policy_net = PolicyNetwork(board_size).to(self.device)
         self.optimizer = optim.Adam(self.policy_net.parameters(), lr=lr)
+        self.tactical_guard = TacticalGuard(board_size)
+        self.eval_candidate_top_k = min(20, board_size * board_size)
 
         # 存储一个episode的数据
         self.rewards: List[float] = []
@@ -101,15 +104,30 @@ class PolicyGradientAgent(BaseAgent):
         if not legal_actions:
             raise ValueError("No legal actions available")
 
+        if not training:
+            guarded_action = self.tactical_guard.select_action(state, legal_actions)
+            if guarded_action is not None:
+                return guarded_action
+
         state_tensor = torch.FloatTensor(state).unsqueeze(0).to(self.device)
 
         logits = self.policy_net(state_tensor).squeeze(0)
         masked_logits = torch.full_like(logits, -1e9)
         masked_logits[legal_actions] = logits[legal_actions]
 
-        # 采样
-        m = torch.distributions.Categorical(logits=masked_logits)
-        action = m.sample()
+        if training:
+            m = torch.distributions.Categorical(logits=masked_logits)
+            action = m.sample()
+        else:
+            candidate_actions = sorted(
+                legal_actions,
+                key=lambda selected_action: masked_logits[selected_action].item(),
+                reverse=True,
+            )[:self.eval_candidate_top_k]
+            guided_action = self.tactical_guard.guided_action(state, candidate_actions)
+            if guided_action is not None:
+                return guided_action
+            action = masked_logits.argmax()
 
         # 存储用于训练
         if training:

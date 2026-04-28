@@ -2,6 +2,7 @@
 统一入口脚本
 """
 import argparse
+import json
 import os
 
 from config import BOARD_SIZE, MODEL_DIR
@@ -18,7 +19,7 @@ from agents import (
     RandomAgent,
     GreedyAgent,
 )
-from training import Trainer, ImprovedTrainer, Evaluator
+from training import Trainer, ImprovedTrainer, Evaluator, TrainedAgentBenchmark, TacticalSuite
 from api import AIPlayer
 
 
@@ -142,6 +143,19 @@ def evaluate(args):
         print(f"  Avg moves to win: {detailed['avg_moves_to_win']:.1f}")
         print(f"  Avg moves to lose: {detailed['avg_moves_to_lose']:.1f}")
         print(f"  Early wins (≤30 moves): {detailed['early_wins']}")
+        print(f"  Wins as black: {detailed['wins_as_black']}")
+        print(f"  Wins as white: {detailed['wins_as_white']}")
+
+        if args.opponent == "greedy":
+            report = evaluator.matchup_report(agent, args.opponent, args.num_games)
+            print("\nGreedy Matchup Report:")
+            print(f"  Avg moves to lose as black: {report['avg_moves_to_lose_as_black']:.1f}")
+            print(f"  Avg moves to lose as white: {report['avg_moves_to_lose_as_white']:.1f}")
+            print(f"  Early loss rate (≤30 moves): {report['early_loss_rate']:.1%}")
+            print(f"  Fast loss rate (≤15 moves): {report['fast_loss_rate']:.1%}")
+            print(f"  Games with immediate threat: {report['games_with_immediate_threat_rate']:.1%}")
+            print(f"  Losses after immediate threat: {report['losses_after_immediate_threat_rate']:.1%}")
+            print(f"  Avg max immediate wins when losing: {report['avg_max_immediate_wins_when_losing']:.2f}")
 
 
 def play_online(args):
@@ -207,6 +221,75 @@ def compare(args):
     for name1, opponents in results.items():
         for name2, stats in opponents.items():
             print(f"{name1} vs {name2}: {stats['win_rate']:.1%} win rate")
+
+
+def benchmark(args):
+    benchmarker = TrainedAgentBenchmark(
+        project_dir=os.path.dirname(os.path.abspath(__file__)),
+        use_improved_reward=(args.reward == "improved"),
+        baseline_games=args.baseline_games,
+        head_to_head_games=args.head_to_head_games,
+    )
+    results = benchmarker.run()
+    ranking = benchmarker.rank_agents(results)
+
+    if args.output:
+        benchmarker.save(results, args.output)
+
+    print("\n" + "=" * 60)
+    print("Trained Agent Benchmark")
+    print("=" * 60)
+    for rank, (name, summary) in enumerate(ranking, start=1):
+        print(
+            f"{rank}. {name}: "
+            f"H2H Avg={summary['head_to_head_avg_win_rate']:.1%}, "
+            f"vs Random={summary['vs_random_win_rate']:.1%}, "
+            f"vs Greedy={summary['vs_greedy_win_rate']:.1%}"
+        )
+
+    print("\nSelected models:")
+    for agent_type, model_path in results["selected_models"].items():
+        print(f"  {agent_type}: {model_path}")
+
+    if not args.output:
+        print("\nRaw JSON:")
+        print(json.dumps(results, indent=2, ensure_ascii=False))
+
+
+def tactics(args):
+    agent = build_agent(args.agent_type)
+    if args.model_path:
+        agent.load(args.model_path)
+        agent.set_training(False)
+
+    suite = TacticalSuite(board_size=BOARD_SIZE, seed=args.seed)
+    puzzle_types = ["win_in_one", "block_loss"]
+    puzzles = suite.generate_puzzles(num_puzzles=args.num_puzzles, puzzle_types=puzzle_types)
+    report = suite.evaluate_agent(agent, puzzles)
+    report["generated_puzzles"] = len(puzzles)
+    report["requested_puzzles"] = args.num_puzzles
+    report["agent_type"] = args.agent_type
+    report["model_path"] = args.model_path
+
+    if args.output:
+        suite.save_report(report, args.output)
+
+    print("\n" + "=" * 60)
+    print("Tactical Suite Report")
+    print("=" * 60)
+    print(f"Generated: {report['generated_puzzles']}/{report['requested_puzzles']}")
+    print(f"Overall: {report['correct']}/{report['total']} ({report['accuracy']:.1%})")
+    for puzzle_type, stats in report["by_type"].items():
+        print(f"{puzzle_type}: {stats['correct']}/{stats['total']} ({stats['accuracy']:.1%})")
+
+    incorrect = [item for item in report["details"] if not item["correct"]][:5]
+    if incorrect:
+        print("\nSample misses:")
+        for item in incorrect:
+            print(
+                f"  {item['puzzle_type']} | move={item['source_moves']} | "
+                f"picked={item['action']} | solutions={item['solutions']}"
+            )
 
 
 def main():
@@ -283,6 +366,30 @@ def main():
         help="Environment reward variant used for comparison",
     )
 
+    benchmark_parser = subparsers.add_parser("benchmark", help="Benchmark trained checkpoints in the repo")
+    benchmark_parser.add_argument("--baseline-games", type=int, default=30)
+    benchmark_parser.add_argument("--head-to-head-games", type=int, default=20)
+    benchmark_parser.add_argument(
+        "--reward",
+        type=str,
+        default="basic",
+        choices=["basic", "improved"],
+        help="Environment reward variant used for benchmarking",
+    )
+    benchmark_parser.add_argument(
+        "--output",
+        type=str,
+        default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "training_compare", "trained_agent_benchmark.json"),
+        help="Optional JSON output path",
+    )
+
+    tactics_parser = subparsers.add_parser("tactics", help="Run tactical puzzle evaluation")
+    tactics_parser.add_argument("--agent-type", type=str, default="ppo", choices=sorted(ALL_AGENTS))
+    tactics_parser.add_argument("--model-path", type=str, default=None, help="Path to model file")
+    tactics_parser.add_argument("--num-puzzles", type=int, default=40, help="Requested number of tactical puzzles")
+    tactics_parser.add_argument("--seed", type=int, default=0, help="Random seed for puzzle generation")
+    tactics_parser.add_argument("--output", type=str, default=None, help="Optional JSON report output path")
+
     args = parser.parse_args()
 
     if args.command == "train":
@@ -293,6 +400,10 @@ def main():
         play_online(args)
     elif args.command == "compare":
         compare(args)
+    elif args.command == "benchmark":
+        benchmark(args)
+    elif args.command == "tactics":
+        tactics(args)
     else:
         parser.print_help()
 

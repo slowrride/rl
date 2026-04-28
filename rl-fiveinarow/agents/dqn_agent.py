@@ -11,6 +11,7 @@ from typing import List, Optional
 import os
 
 from .base_agent import BaseAgent
+from .tactical_guard import TacticalGuard
 import sys
 
 sys.path.append('..')
@@ -148,6 +149,8 @@ class DQNAgent(BaseAgent):
 
         # 经验回放
         self.memory = ReplayBuffer(memory_size)
+        self.tactical_guard = TacticalGuard(board_size)
+        self.eval_candidate_top_k = min(20, board_size * board_size)
 
         # 训练计数器
         self.train_step_count = 0
@@ -166,6 +169,11 @@ class DQNAgent(BaseAgent):
         if not legal_actions:
             raise ValueError("No legal actions available")
 
+        if not training:
+            guarded_action = self.tactical_guard.select_action(state, legal_actions)
+            if guarded_action is not None:
+                return guarded_action
+
         # 探索
         if training and random.random() < self.epsilon:
             return random.choice(legal_actions)
@@ -181,6 +189,15 @@ class DQNAgent(BaseAgent):
                 mask[action] = 0
 
             masked_q = q_values + mask
+            if not training:
+                candidate_actions = sorted(
+                    legal_actions,
+                    key=lambda action: masked_q[action].item(),
+                    reverse=True,
+                )[:self.eval_candidate_top_k]
+                guided_action = self.tactical_guard.guided_action(state, candidate_actions)
+                if guided_action is not None:
+                    return guided_action
 
             # 选择最大Q值的动作
             return masked_q.argmax().item()

@@ -18,6 +18,7 @@ from typing import List
 import os
 
 from agents.base_agent import BaseAgent
+from agents.tactical_guard import TacticalGuard
 import sys
 sys.path.append('..')
 from config import BOARD_SIZE, MODEL_DIR
@@ -96,6 +97,8 @@ class ImprovedPolicyGradientAgent(BaseAgent):
         # 初始化网络
         self.network = ImprovedPolicyGradientNet(input_channels=3, action_size=board_size * board_size)
         self.network.to(self.device)
+        self.tactical_guard = TacticalGuard(board_size)
+        self.eval_candidate_top_k = min(20, board_size * board_size)
         
         # 优化器
         self.optimizer = optim.Adam(self.network.parameters(), lr=learning_rate, eps=1e-5)
@@ -107,6 +110,14 @@ class ImprovedPolicyGradientAgent(BaseAgent):
         print(f"[ImprovedPolicyGradient] GAE lambda: {gae_lambda}, Entropy coef: {entropy_coef}")
     
     def select_action(self, state: np.ndarray, legal_actions: List[int], training: bool = True):
+        if not legal_actions:
+            raise ValueError("No legal actions available")
+
+        if not training:
+            guarded_action = self.tactical_guard.select_action(state, legal_actions)
+            if guarded_action is not None:
+                return guarded_action
+
         state_tensor = torch.FloatTensor(state).unsqueeze(0).to(self.device)
         
         with torch.no_grad():
@@ -114,8 +125,20 @@ class ImprovedPolicyGradientAgent(BaseAgent):
 
         masked_logits = torch.full_like(logits, -1e9)
         masked_logits[0, legal_actions] = logits[0, legal_actions]
-        dist = torch.distributions.Categorical(logits=masked_logits)
-        action = dist.sample().item()
+        if training:
+            dist = torch.distributions.Categorical(logits=masked_logits)
+            action = dist.sample().item()
+        else:
+            flat_logits = masked_logits.squeeze(0)
+            candidate_actions = sorted(
+                legal_actions,
+                key=lambda selected_action: flat_logits[selected_action].item(),
+                reverse=True,
+            )[:self.eval_candidate_top_k]
+            guided_action = self.tactical_guard.guided_action(state, candidate_actions)
+            if guided_action is not None:
+                return guided_action
+            action = flat_logits.argmax().item()
         
         if training:
             self.buffer.append({

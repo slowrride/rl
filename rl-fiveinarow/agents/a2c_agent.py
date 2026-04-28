@@ -9,6 +9,7 @@ from typing import List, Tuple
 import os
 
 from .base_agent import BaseAgent
+from .tactical_guard import TacticalGuard
 from config import TrainConfig, BOARD_SIZE, MODEL_DIR
 
 
@@ -109,6 +110,8 @@ class A2CAgent(BaseAgent):
         # 网络
         self.network = ActorCriticNetwork(board_size).to(self.device)
         self.optimizer = optim.Adam(self.network.parameters(), lr=lr)
+        self.tactical_guard = TacticalGuard(board_size)
+        self.eval_candidate_top_k = min(20, board_size * board_size)
 
         # 存储一个episode的数据
         self.states: List[np.ndarray] = []
@@ -129,6 +132,11 @@ class A2CAgent(BaseAgent):
         if not legal_actions:
             raise ValueError("No legal actions available")
 
+        if not training:
+            guarded_action = self.tactical_guard.select_action(state, legal_actions)
+            if guarded_action is not None:
+                return guarded_action
+
         state_tensor = torch.FloatTensor(state).unsqueeze(0).to(self.device)
 
         with torch.no_grad():
@@ -138,9 +146,19 @@ class A2CAgent(BaseAgent):
         masked_logits = torch.full_like(logits, -1e9)
         masked_logits[legal_actions] = logits[legal_actions]
 
-        # 采样
-        m = torch.distributions.Categorical(logits=masked_logits)
-        action = m.sample()
+        if training:
+            m = torch.distributions.Categorical(logits=masked_logits)
+            action = m.sample()
+        else:
+            candidate_actions = sorted(
+                legal_actions,
+                key=lambda selected_action: masked_logits[selected_action].item(),
+                reverse=True,
+            )[:self.eval_candidate_top_k]
+            guided_action = self.tactical_guard.guided_action(state, candidate_actions)
+            if guided_action is not None:
+                return guided_action
+            action = masked_logits.argmax()
 
         # 存储
         if training:

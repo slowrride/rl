@@ -55,6 +55,7 @@ class ImprovedRewardEnv(FiveInARowEnv):
         """
         row, col = self._action_to_pos(action)
         opponent = Player.WHITE if player == Player.BLACK else Player.BLACK
+        board_after = self.board.copy()
 
         reward = 0.0
 
@@ -91,7 +92,63 @@ class ImprovedRewardEnv(FiveInARowEnv):
         dist_to_center = abs(row - center) + abs(col - center)
         reward += (self.board_size - dist_to_center) * 0.01
 
-        return reward
+        # 战术惩罚: 如果这一步之后，对手出现一步直接取胜的手段，说明当前落子存在严重漏防。
+        # 这类失误正是GreedyAgent最容易抓住的点。
+        before_opponent_wins = self._count_immediate_winning_moves(board_before, opponent)
+        after_opponent_wins = self._count_immediate_winning_moves(board_after, opponent)
+        if before_opponent_wins == 0 and after_opponent_wins > 0:
+            reward -= 2.5
+        elif after_opponent_wins > before_opponent_wins:
+            reward -= 1.5
+        elif before_opponent_wins > 0 and after_opponent_wins == 0:
+            reward += 1.5
+        elif before_opponent_wins > after_opponent_wins:
+            reward += 0.75
+
+        # 保持奖励尺度温和，避免策略梯度被极端 shaped reward 主导。
+        return float(np.clip(reward, -4.0, 4.0))
+
+    def _count_immediate_winning_moves(self, board: np.ndarray, player: Player) -> int:
+        """统计指定玩家当前局面下一步即可获胜的落点数。"""
+        winning_moves = 0
+        for row in range(self.board_size):
+            for col in range(self.board_size):
+                if board[row, col] != Player.EMPTY.value:
+                    continue
+                board[row, col] = player.value
+                if self._check_win_on_board(board, row, col):
+                    winning_moves += 1
+                board[row, col] = Player.EMPTY.value
+        return winning_moves
+
+    def _check_win_on_board(self, board: np.ndarray, row: int, col: int) -> bool:
+        """在给定棋盘副本上检查某个落子是否构成五连。"""
+        piece = board[row, col]
+        if piece == Player.EMPTY.value:
+            return False
+
+        directions = [(0, 1), (1, 0), (1, 1), (1, -1)]
+        for dr, dc in directions:
+            count = 1
+
+            for i in range(1, 5):
+                r, c = row + dr * i, col + dc * i
+                if 0 <= r < self.board_size and 0 <= c < self.board_size and board[r, c] == piece:
+                    count += 1
+                else:
+                    break
+
+            for i in range(1, 5):
+                r, c = row - dr * i, col - dc * i
+                if 0 <= r < self.board_size and 0 <= c < self.board_size and board[r, c] == piece:
+                    count += 1
+                else:
+                    break
+
+            if count >= 5:
+                return True
+
+        return False
 
     def _evaluate_pattern_score(self, board: np.ndarray, row: int, col: int,
                                player: Player) -> Dict:

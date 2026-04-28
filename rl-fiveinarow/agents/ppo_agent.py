@@ -15,6 +15,7 @@ from typing import List, Tuple, Dict
 import os
 
 from .base_agent import BaseAgent
+from .tactical_guard import TacticalGuard
 import sys
 sys.path.append('..')
 from config import TrainConfig, BOARD_SIZE, MODEL_DIR
@@ -236,6 +237,8 @@ class PPOAgent(BaseAgent):
 
         self.network = PPONetwork(board_size).to(self.device)
         self.optimizer = optim.Adam(self.network.parameters(), lr=lr, eps=1e-5)
+        self.tactical_guard = TacticalGuard(board_size)
+        self.eval_candidate_top_k = min(20, board_size * board_size)
 
         self.buffer = RolloutBuffer(buffer_size, gamma, gae_lambda)
         
@@ -247,6 +250,11 @@ class PPOAgent(BaseAgent):
                       training: bool = True) -> int:
         if not legal_actions:
             raise ValueError("No legal actions available")
+
+        if not training:
+            guarded_action = self.tactical_guard.select_action(state, legal_actions)
+            if guarded_action is not None:
+                return guarded_action
 
         state_tensor = torch.FloatTensor(state).unsqueeze(0).to(self.device)
 
@@ -270,8 +278,16 @@ class PPOAgent(BaseAgent):
                 for action in legal_actions:
                     mask[0, action] = 1
                 policy = policy + (1 - mask) * (-1e10)
-                probs = torch.softmax(policy, dim=-1)
-                return probs.argmax(dim=-1).item()
+                logits = policy.squeeze(0)
+                candidate_actions = sorted(
+                    legal_actions,
+                    key=lambda action: logits[action].item(),
+                    reverse=True,
+                )[:self.eval_candidate_top_k]
+                guided_action = self.tactical_guard.guided_action(state, candidate_actions)
+                if guided_action is not None:
+                    return guided_action
+                return logits.argmax().item()
 
     def set_reward_done(self, reward: float, done: bool):
         """设置最近一步经验的reward和done"""
