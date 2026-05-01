@@ -41,14 +41,14 @@ rl/
 
 ### Java 与 Python 如何接入
 
-1. Java 后端在 [application.properties](/Users/wangxinyu/Developer/rl/FiveInARow/src/main/resources/application.properties:16) 里读取：
+1. Java 后端在 `application.properties` 里读取：
    - `AI_SERVICE_URL`
    - `AI_SERVICE_ENABLED`
-2. Java 的 [AiService.java](/Users/wangxinyu/Developer/rl/FiveInARow/src/main/java/com/wxy/fiveinarow/service/AiService.java:117) 调用 Python：
+2. Java 的 `AiService.java` 调用 Python：
    - `GET /api/agents`
    - `POST /api/move`
-3. Python 的 [ai_server.py](/Users/wangxinyu/Developer/rl/rl-fiveinarow/ai_server.py:241) 接收棋盘状态并返回落子坐标。
-4. 如果请求的模型不存在，Python 会自动回退到 `GreedyAgent`，见 [ai_server.py](/Users/wangxinyu/Developer/rl/rl-fiveinarow/ai_server.py:117)。
+3. Python 的 `ai_server.py` 接收棋盘状态并返回落子坐标。
+4. 如果请求的模型不存在，Python 会自动回退到 `GreedyAgent`。
 
 ## 环境要求
 
@@ -250,7 +250,7 @@ cd rl-fiveinarow
 - `--plot-interval`
   - 每隔多少局刷新一次训练曲线的 `png/json`
   - 默认 `1000`
-  - 如果你想看得更细，可以设成 `500`
+  - 如果想看得更细，可以设成 `500`
 - `--save-dir`
   - 训练产物根目录，默认是 `rl-fiveinarow/models`
 
@@ -312,20 +312,20 @@ find models -name '*.pth' | sort
 - `*_eval_curves.png`
 - `*_iterative_curves.png`
 
-如果你想看原始数据，对应还有：
+如果想看原始数据，对应还有：
 
 - `*.json`
 
 ### Java 后端如何发现模型
 
-Python 推理服务会在 [ai_server.py](/Users/wangxinyu/Developer/rl/rl-fiveinarow/ai_server.py:137) 里自动扫描：
+Python 推理服务会在 `ai_server.py` 里自动扫描：
 
 ```text
 rl-fiveinarow/models/**/*.pth
 ```
 
 并按修改时间选择最新模型。  
-也就是说，正常训练后不需要你手工拷贝模型，只要 AI 服务读得到 `models/` 目录即可。
+也就是说，正常训练后不需要手工拷贝模型，只要 AI 服务读得到 `models/` 目录即可。
 
 ## 常见问题
 
@@ -369,24 +369,24 @@ rl-fiveinarow/models/**/*.pth
 
 ### Java
 
-- [application.properties](/Users/wangxinyu/Developer/rl/FiveInARow/src/main/resources/application.properties:1)
-- [AiService.java](/Users/wangxinyu/Developer/rl/FiveInARow/src/main/java/com/wxy/fiveinarow/service/AiService.java:21)
-- [GameController.java](/Users/wangxinyu/Developer/rl/FiveInARow/src/main/java/com/wxy/fiveinarow/controller/GameController.java:37)
-- [ai-battle.html](/Users/wangxinyu/Developer/rl/FiveInARow/src/main/resources/templates/ai-battle.html:1)
+- `FiveInARow/src/main/resources/application.properties`
+- `FiveInARow/src/main/java/com/wxy/fiveinarow/service/AiService.java`
+- `FiveInARow/src/main/java/com/wxy/fiveinarow/controller/GameController.java`
+- `FiveInARow/src/main/resources/templates/ai-battle.html`
 
 ### Python
 
-- [main.py](/Users/wangxinyu/Developer/rl/rl-fiveinarow/main.py:1)
-- [ai_server.py](/Users/wangxinyu/Developer/rl/rl-fiveinarow/ai_server.py:1)
-- [training/self_play.py](/Users/wangxinyu/Developer/rl/rl-fiveinarow/training/self_play.py:18)
-- [training/trainer.py](/Users/wangxinyu/Developer/rl/rl-fiveinarow/training/trainer.py:26)
-- [training/improved_trainer.py](/Users/wangxinyu/Developer/rl/rl-fiveinarow/training/improved_trainer.py:24)
-- [training/plot_utils.py](/Users/wangxinyu/Developer/rl/rl-fiveinarow/training/plot_utils.py:1)
+- `rl-fiveinarow/main.py`
+- `rl-fiveinarow/ai_server.py`
+- `rl-fiveinarow/training/self_play.py`
+- `rl-fiveinarow/training/trainer.py`
+- `rl-fiveinarow/training/improved_trainer.py`
+- `rl-fiveinarow/training/plot_utils.py`
 
 ## 一键启动脚本示例
 
-下面是建议写法，目的是让你本地一条命令就能把服务拉起来。  
-这里只放示例，你可以直接按下面内容保存成脚本。
+下面是建议写法，目的是让本地一条命令就能把服务拉起来。  
+这里只放示例，可以直接按下面内容保存成脚本。
 
 ### `start_backend.sh`
 
@@ -467,174 +467,3 @@ java -jar target/FiveInARow-0.0.1-SNAPSHOT.jar
 ```bash
 chmod +x start_backend.sh start_ai_server.sh start_all.sh
 ```
-
-## 训练结果整理成论文表格
-
-训练完成后，你最常会用到的是时间戳目录下这些文件：
-
-- `*_summary.json`
-- `*_training_curves.json`
-- `*_eval_curves.json`
-- `*_iterative_summary.json`
-- `*_final.pth`
-
-例如：
-
-```text
-rl-fiveinarow/models/20260425_084347/
-├── ppo_final.pth
-├── ppo_curriculum_summary.json
-├── ppo_curriculum_training_curves.json
-└── ppo_curriculum_eval_curves.json
-```
-
-### 论文里最常见的表格字段
-
-通常建议整理成这些列：
-
-- 算法名
-- 训练模式
-- 总训练局数
-- vs Random 胜率
-- vs Greedy 胜率
-- 最终平均 loss
-- 模型路径
-
-### 从 `summary.json` 提取核心指标
-
-原始算法的摘要文件一般是：
-
-- `dqn_training_summary.json`
-- `pg_training_summary.json`
-- `a2c_training_summary.json`
-
-改进算法的摘要文件一般是：
-
-- `ppo_curriculum_summary.json`
-- `dueling_dqn_iterative_summary.json`
-- `improved_pg_curriculum_summary.json`
-- `improved_a2c_curriculum_summary.json`
-
-### 直接导出成论文用 CSV
-
-在仓库根目录下执行：
-
-```bash
-cd /Users/wangxinyu/Developer/rl
-python3 - <<'PY'
-import csv
-import json
-from pathlib import Path
-
-models_dir = Path("rl-fiveinarow/models")
-rows = []
-
-for summary in models_dir.glob("**/*summary.json"):
-    try:
-        data = json.loads(summary.read_text(encoding="utf-8"))
-    except Exception:
-        continue
-
-    agent_type = data.get("agent_type", "")
-    total_games = data.get("total_games", data.get("num_games", ""))
-    final_eval = data.get("final_eval", {})
-
-    random_wr = ""
-    greedy_wr = ""
-    if isinstance(final_eval, dict):
-        if "random" in final_eval and isinstance(final_eval["random"], dict):
-            random_wr = final_eval["random"].get("win_rate", "")
-        if "greedy" in final_eval and isinstance(final_eval["greedy"], dict):
-            greedy_wr = final_eval["greedy"].get("win_rate", "")
-
-    avg_loss = ""
-    if "avg_loss" in data:
-        avg_loss = data.get("avg_loss", "")
-    elif isinstance(data.get("training_stats"), dict):
-        losses = data["training_stats"].get("training_losses", [])
-        if losses:
-            avg_loss = sum(losses) / len(losses)
-
-    mode = ""
-    name = summary.name
-    if "curriculum" in name:
-        mode = "curriculum"
-    elif "iterative" in name:
-        mode = "iterative"
-    elif "training" in name:
-        mode = "normal"
-
-    rows.append({
-        "agent_type": agent_type,
-        "mode": mode,
-        "total_games": total_games,
-        "vs_random_win_rate": random_wr,
-        "vs_greedy_win_rate": greedy_wr,
-        "avg_loss": avg_loss,
-        "summary_file": str(summary),
-    })
-
-rows.sort(key=lambda x: (x["agent_type"], x["mode"], x["summary_file"]))
-
-output = Path("thesis_results.csv")
-with output.open("w", newline="", encoding="utf-8") as f:
-    writer = csv.DictWriter(
-        f,
-        fieldnames=[
-            "agent_type",
-            "mode",
-            "total_games",
-            "vs_random_win_rate",
-            "vs_greedy_win_rate",
-            "avg_loss",
-            "summary_file",
-        ],
-    )
-    writer.writeheader()
-    writer.writerows(rows)
-
-print(f"导出完成: {output}")
-PY
-```
-
-导出后会得到：
-
-```text
-thesis_results.csv
-```
-
-你可以直接用 Excel、Numbers 或论文表格工具打开。
-
-### 论文表格示例
-
-```text
-| 算法 | 模式 | 训练局数 | vs Random 胜率 | vs Greedy 胜率 | 平均 Loss |
-|------|------|----------|----------------|----------------|-----------|
-| DQN | normal | 20000 | 0.63 | 0.08 | 0.214 |
-| PG | normal | 20000 | 0.60 | 0.05 | 0.187 |
-| A2C | normal | 20000 | 0.66 | 0.12 | 0.165 |
-| PPO | curriculum | 30000 | 0.88 | 0.81 | 0.094 |
-| Dueling DQN | iterative | 40000 | 0.91 | 0.84 | 0.072 |
-```
-
-### 如果你要更严格的论文结果
-
-更稳妥的做法不是直接拿训练摘要，而是对每个最终模型再跑一次统一评估：
-
-```bash
-cd /Users/wangxinyu/Developer/rl/rl-fiveinarow
-.venv/bin/python main.py eval --agent-type ppo --model-path models/20260425_xxxxxx/ppo_final.pth --opponent random --num-games 200 --detailed
-.venv/bin/python main.py eval --agent-type ppo --model-path models/20260425_xxxxxx/ppo_final.pth --opponent greedy --num-games 200 --detailed
-```
-
-理由：
-
-- 训练摘要更偏“训练过程记录”
-- 统一评估更适合论文最终对比表
-
-如果后面你要，我还可以继续补一版真正可执行的：
-
-- `scripts/start_all.sh`
-- `scripts/export_thesis_results.py`
-
-这样 README 里就不只是示例，而是可以直接执行的脚本入口。
